@@ -30,7 +30,6 @@ protected:
 		
 	UPROPERTY(EditDefaultsOnly, Category = "Components")
 	TObjectPtr<UAudioComponent> LoopedAudioComponent;
-	
 
 
 	UFUNCTION()

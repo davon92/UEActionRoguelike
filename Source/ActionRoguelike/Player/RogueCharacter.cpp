@@ -5,12 +5,12 @@
 
 #include "EnhancedInputComponent.h"
 #include "NiagaraFunctionLibrary.h"
+#include "ActionRoguelike/ActionSystem/RogueActionSystemComponent.h"
+#include "ActionRoguelike/Projectiles/RogueProjectile.h"
 #include "Camera/CameraComponent.h"
-#include "DataWrappers/ChaosVDQueryDataWrappers.h"
+#include "GameFramework/PawnMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Kismet/GameplayStatics.h"
-#include "ActionRoguelike/Projectiles/RogueProjectileMagic.h"
-#include "Splines/SplineMath.h"
 
 
 // Sets default values
@@ -23,21 +23,9 @@ ARogueCharacter::ARogueCharacter()
 	SpringArmComponent->bUsePawnControlRotation = true;
 	CameraComponent = CreateDefaultSubobject<UCameraComponent>(TEXT("CameraComp"));
 	CameraComponent->SetupAttachment(SpringArmComponent);
+	ActionSystemComponent = CreateDefaultSubobject<URogueActionSystemComponent>(TEXT("ActionSystemComp"));
 	MuzzleSocketName = "Muzzle_01";
 
-}
-
-// Called when the game starts or when spawned
-void ARogueCharacter::BeginPlay()
-{
-	Super::BeginPlay();
-	
-}
-
-// Called every frame
-void ARogueCharacter::Tick(float DeltaTime)
-{
-	Super::Tick(DeltaTime);
 }
 
 // Called to bind functionality to input
@@ -48,6 +36,8 @@ void ARogueCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	EnhancedInput->BindAction(Input_Move,ETriggerEvent::Triggered,this, &ARogueCharacter::Move);
 	EnhancedInput->BindAction(Input_Look,ETriggerEvent::Triggered,this, &ARogueCharacter::Look);
 	EnhancedInput->BindAction(Input_PrimaryAttack,ETriggerEvent::Triggered,this, &ARogueCharacter::PrimaryAttack);
+	EnhancedInput->BindAction(Input_SecondaryAttack,ETriggerEvent::Triggered,this, &ARogueCharacter::SecondaryAttack);
+	EnhancedInput->BindAction(Input_TertiaryAttack,ETriggerEvent::Triggered,this, &ARogueCharacter::TertiaryAttack);
 	EnhancedInput->BindAction(Input_Jump,ETriggerEvent::Triggered,this, &ARogueCharacter::Jump);
 }
 
@@ -70,30 +60,83 @@ void ARogueCharacter::Look(const FInputActionInstance &InValue)
 	AddControllerYawInput(InputValue.X);
 }
 
-void ARogueCharacter::PrimaryAttack()
-{
-	PlayAnimMontage(AttackMontage);
-	FTimerHandle AttackTimerHandle;
-	constexpr float AttackDelayTime = 0.2f;
-	UNiagaraFunctionLibrary::SpawnSystemAttached(CastingEffect,GetMesh(),MuzzleSocketName,FVector::ZeroVector,FRotator::ZeroRotator, EAttachLocation::Type::SnapToTarget,true);
-	UGameplayStatics::PlaySound2D(this, CastingSound);
-	GetWorldTimerManager().SetTimer(AttackTimerHandle, this, &ARogueCharacter::AttackTimerElapsed,AttackDelayTime);
-
-}
-
 void ARogueCharacter::Jump()
 {
 	Super::Jump();
 }
 
-void ARogueCharacter::AttackTimerElapsed()
+void ARogueCharacter::PlayAttackAnimation()
+{
+	PlayAnimMontage(AttackMontage);
+	UNiagaraFunctionLibrary::SpawnSystemAttached(CastingEffect,GetMesh(),MuzzleSocketName,FVector::ZeroVector,FRotator::ZeroRotator, EAttachLocation::Type::SnapToTarget,true);
+	UGameplayStatics::PlaySound2D(this, CastingSound);
+}
+
+void ARogueCharacter::PrimaryAttack()
+{
+	PlayAttackAnimation();
+	
+	FTimerDelegate Delegate; // Delegate to bind function with parameters
+	Delegate.BindUFunction(this, "PrimaryAttackTimerElapsed", MagicProjectileClass);
+	
+	FTimerHandle AttackTimerHandle;
+	GetWorldTimerManager().SetTimer(AttackTimerHandle, Delegate,AttackDelayTime,false);
+}
+
+void ARogueCharacter::SecondaryAttack()
+{
+	PlayAttackAnimation();
+	
+	FTimerDelegate Delegate; // Delegate to bind function with parameters
+	Delegate.BindUFunction(this, "PrimaryAttackTimerElapsed", BlackholeProjectileClass);
+	
+	FTimerHandle AttackTimerHandle;
+	GetWorldTimerManager().SetTimer(AttackTimerHandle, Delegate,AttackDelayTime,false);
+}
+
+void ARogueCharacter::TertiaryAttack()
+{
+	PlayAttackAnimation();
+	
+	FTimerDelegate Delegate; // Delegate to bind function with parameters
+	Delegate.BindUFunction(this, "PrimaryAttackTimerElapsed", TeleportProjectileClass);
+	
+	FTimerHandle AttackTimerHandle;
+	GetWorldTimerManager().SetTimer(AttackTimerHandle, Delegate,AttackDelayTime,false);
+}
+
+void ARogueCharacter::PrimaryAttackTimerElapsed(UClass* Projectile)
 {
 	FVector SpawnLocation = GetMesh()->GetSocketLocation(MuzzleSocketName);
 	FRotator SpawnRotation = GetControlRotation();
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.Instigator = this;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	AActor* NewProjectile = GetWorld()->SpawnActor<ARogueProjectileMagic>(ProjectileClass,SpawnLocation,SpawnRotation,SpawnParams);
+	AActor* NewProjectile = GetWorld()->SpawnActor<ARogueProjectile>(Projectile,SpawnLocation,SpawnRotation,SpawnParams);
 	MoveIgnoreActorAdd(NewProjectile);
 }
+
+float ARogueCharacter::TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent,class AController* EventInstigator, AActor* DamageCauser)
+{
+	float ActualDamage = Super::TakeDamage(DamageAmount, DamageEvent, EventInstigator, DamageCauser);
+	ActionSystemComponent->ApplyHealthChange(-DamageAmount);
+	return  ActualDamage;
+}
+
+void ARogueCharacter::OnHealthChanged(float NewHealth, float OldHealth)
+{
+	if (FMath::IsNearlyZero(NewHealth))
+	{
+		DisableInput(nullptr);
+		GetMovementComponent()->StopMovementImmediately();
+		PlayAnimMontage(DeathMontage);
+	}
+}
+
+void ARogueCharacter::PostInitializeComponents()
+{
+	Super::PostInitializeComponents();
+	ActionSystemComponent->OnHealthChanged.AddDynamic(this, &ARogueCharacter::OnHealthChanged);
+}
+
 

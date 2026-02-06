@@ -6,7 +6,10 @@
 #include "GameFramework/Character.h"
 #include "RogueCharacter.generated.h"
 
+class ARogueProjectile;
 class ARogueProjectileMagic;
+class ARogueProjectileBlackHole;
+class ARogueProjectileTeleport;
 struct FInputActionInstance;
 struct FInputActionValue;
 class UInputAction;
@@ -15,6 +18,8 @@ class UCameraComponent;
 class UAnimMontage;
 class UNiagaraSystem;
 class USoundBase;
+class URogueActionSystemComponent;
+
 UCLASS()
 class ACTIONROGUELIKE_API ARogueCharacter : public ACharacter
 {
@@ -25,11 +30,15 @@ public:
 	ARogueCharacter();
 
 protected:
-	// Called when the game starts or when spawned
-	virtual void BeginPlay() override;
-	
+
 	UPROPERTY(EditDefaultsOnly,Category = "PrimaryAttack")
-	TSubclassOf<ARogueProjectileMagic> ProjectileClass;
+	TSubclassOf<ARogueProjectileMagic> MagicProjectileClass;
+	
+	UPROPERTY(EditDefaultsOnly,Category = "SecondaryAttack")
+	TSubclassOf<ARogueProjectileBlackHole> BlackholeProjectileClass;
+	
+	UPROPERTY(EditDefaultsOnly,Category = "TertiaryAttack")
+	TSubclassOf<ARogueProjectileTeleport> TeleportProjectileClass;
 	
 	UPROPERTY(VisibleAnywhere, Category = "PrimaryAttack")
 	FName MuzzleSocketName;
@@ -53,6 +62,12 @@ protected:
 	TObjectPtr<UInputAction> Input_PrimaryAttack;
 	
 	UPROPERTY(EditDefaultsOnly,Category = "Input")
+	TObjectPtr<UInputAction> Input_SecondaryAttack;
+	
+	UPROPERTY(EditDefaultsOnly,Category = "Input")
+	TObjectPtr<UInputAction> Input_TertiaryAttack;
+	
+	UPROPERTY(EditDefaultsOnly,Category = "Input")
 	TObjectPtr<UInputAction> Input_Jump;
 	
 	UPROPERTY(VisibleAnywhere, Category ="Components")
@@ -60,17 +75,32 @@ protected:
 	
 	UPROPERTY(VisibleAnywhere, Category ="Components")
 	TObjectPtr<USpringArmComponent> SpringArmComponent;
+	
+	UPROPERTY(VisibleAnywhere,BlueprintReadOnly, Category ="Components")
+	TObjectPtr<URogueActionSystemComponent> ActionSystemComponent;
+	
+	UPROPERTY(VisibleAnywhere,Category = "Delay")
+	float AttackDelayTime = 0.2f;
+	UPROPERTY(EditDefaultsOnly,Category = "Death")
+	TObjectPtr<UAnimMontage> DeathMontage;
 
 public:
-	// Called every frame
-	virtual void Tick(float DeltaTime) override;
 
-	// Called to bind functionality to input
+
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 	
 	void Move(const FInputActionValue &InValue);
 	void Look(const FInputActionInstance &InValue);
 	void PrimaryAttack();
+	void SecondaryAttack();
+	void PlayAttackAnimation();
+	void TertiaryAttack();
 	virtual void Jump() override;
-	void AttackTimerElapsed();
+	UFUNCTION()
+	void PrimaryAttackTimerElapsed(UClass* Projectile);
+	UFUNCTION()
+	virtual float TakeDamage(float DamageAmount, struct FDamageEvent const& DamageEvent, class AController* EventInstigator, AActor* DamageCauser) override;
+	UFUNCTION()
+	void OnHealthChanged(float NewHealth, float OldHealth);
+	virtual void PostInitializeComponents() override;
 };

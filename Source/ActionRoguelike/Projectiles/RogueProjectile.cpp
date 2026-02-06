@@ -16,7 +16,7 @@ ARogueProjectile::ARogueProjectile()
 	SphereComponent->SetCollisionProfileName("Projectile");
 	RootComponent = SphereComponent;
 	ProjectileMovementComponent = CreateDefaultSubobject<UProjectileMovementComponent>(TEXT("ProjectileMovementComp"));
-	ProjectileMovementComponent->InitialSpeed = 2000.0f;
+	ProjectileMovementComponent->InitialSpeed = Speed;
 	ProjectileMovementComponent->ProjectileGravityScale = 0.0f;
 }
 

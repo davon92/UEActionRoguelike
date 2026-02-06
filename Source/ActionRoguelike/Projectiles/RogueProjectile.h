@@ -22,5 +22,6 @@ protected:
 	TObjectPtr<UProjectileMovementComponent> ProjectileMovementComponent;
 	UPROPERTY(EditDefaultsOnly, Category = "Components")
 	TObjectPtr<USphereComponent> SphereComponent;
-	
+	UPROPERTY(EditDefaultsOnly, Category = "Speed")
+	float Speed = 2000.0f;
 };
